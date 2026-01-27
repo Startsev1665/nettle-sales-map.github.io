@@ -1,0 +1,480 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml">
+<head>
+	<link rel="stylesheet" href="index.css">
+
+	<title>Карта продаж Nettle</title>
+
+	<meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
+
+	<script src="https://api-maps.yandex.ru/2.1/?apikey=wow&lang=ru_RU" type="text/javascript">
+	</script>
+	<script src="papaparse.min.js"></script>
+
+	<script type="text/javascript">
+		const nettleDeskColor = "#22AA22";
+		const nettleBoxColor = "#2288DD";
+		const usageActive = "активное";		
+		const usageNeutral = "нейтральное";
+		const usageNegative = "негативное";
+		parseData();
+		ymaps.ready(init);
+		var map;
+		var panSpeed = 1;
+		var mapInitialized = false;
+		var dataInitialized = false;
+		const yearToggles = new Array();
+		const mapItems = new Array();
+		const registeredSegments = new Array();
+
+		var clusterer; 
+		
+		document.addEventListener('click', function (event) {
+			if (!event.target.matches('.filters_menu_item') &&
+				!event.target.closest('.dropdown_content')) {
+				closeDropdowns();
+			}
+		});
+
+	
+		function init() {
+			map = new ymaps.Map("map", {
+				center: [55.607494, 74.913966],
+				zoom: 4,
+				controls: [],
+				behaviors: ['drag', 'scrollZoom']
+			});
+			map.onclick = function (event) {
+				closeDropdowns();
+			}
+			clusterer = new ymaps.Clusterer({});
+			clusterer.createCluster = function(center,geoObjects){
+				var clusterPlacemark = ymaps.Clusterer.prototype.createCluster.call(this, center, geoObjects);
+				var nbCount = 0;
+				var ndCount = 0;
+				for(var i =0; i< geoObjects.length; i++){
+					var id = geoObjects[i].properties._data.id;
+					if(id==undefined){
+						continue;
+					}
+					var item = mapItems[id];
+					nbCount += item.nbCount;
+					ndCount += item.ndCount;					
+				}
+				clusterPlacemark.properties.set({
+					data: [
+						{ weight: nbCount, color: nettleBoxColor },
+						{ weight: ndCount, color: nettleDeskColor }
+					],
+					iconContent: geoObjects.length
+				});				
+    			clusterPlacemark.options.set('iconLayout', 'default#pieChart');
+				clusterPlacemark.options.set('iconPieChartRadius', 25);
+				clusterPlacemark.options.set('iconPieChartCoreRadius', 15);
+				
+				return clusterPlacemark;
+			};
+
+			createYearCheckboxes();
+
+			mapInitialized = true;
+			createMapObjects();
+		}
+
+		function showYearsFilter() {
+			closeDropdowns();
+			document.getElementById("years_filter").classList.toggle("hidden");
+		}
+		
+		function showProductsFilter() {
+			closeDropdowns();
+			document.getElementById("products_filter").classList.toggle("hidden");
+		}
+
+		function showSegmentsFilter() {
+			closeDropdowns();
+			document.getElementById("segments_filter").classList.toggle("hidden");
+		}
+		function showUsageFilter() {
+			closeDropdowns();
+			document.getElementById("usage_filter").classList.toggle("hidden");
+		}
+		function showMiscFilters() {
+			closeDropdowns();
+			document.getElementById("misc_filters").classList.toggle("hidden");
+		}
+
+		function closeDropdowns() {
+			var dropdowns = document.getElementsByClassName("dropdown_content");
+			var i;
+			for (i = 0; i < dropdowns.length; i++) {
+				var openDropdown = dropdowns[i];
+				if (!openDropdown.classList.contains('hidden')) {
+					openDropdown.classList.add('hidden');
+				}
+			}
+		}
+
+		function createYearCheckboxes() {
+			const container = document.getElementById('years_filter');
+			//container.innerHTML = '';
+			for (let i = 2018; i <= 2026; i++) {
+				container.innerHTML += `
+						<div class="checkbox-item">
+							<input type="checkbox" id="year_toggle_${i}" name="option${i}">
+							<label for="year_toggle_${i}">${i}</label>
+						</div>`;
+			}
+
+			container.innerHTML += `
+						<div class="checkbox-item">
+							<input type="checkbox" id="year_toggle_all" name="option_all" checked = "true" >
+							<label for="year_toggle_all">Все</label>
+						</div>`;
+			const allToggle= document.getElementById(`year_toggle_all`);
+			allToggle.onclick = function(){
+				for(var i =0; i< yearToggles.length;i++){
+					yearToggles[i].toggle.checked = allToggle.checked;		
+				}
+				createMapObjects();
+			};
+
+			for (let i = 2018; i <= 2026; i++) {
+				var newToggle = document.getElementById(`year_toggle_${i}`);
+				newToggle.checked = true;
+				newToggle.onclick = function(){
+					allToggle.checked = false;
+					createMapObjects();
+				}
+				yearToggles.push({toggle:newToggle, year:i});
+			}
+		}
+
+		function createSegmentCheckboxes(){
+			const container = document.getElementById('segments_filter');
+			for(var i = 0; i< registeredSegments.length; i++){
+				container.innerHTML += `
+						<div class="checkbox-item">
+							<input type="checkbox" id="segment_toggle_${i}" name="option${i}>
+							<label for="segment_toggle_${i}">${registeredSegments[i].name}</label>
+						</div>`;
+			}
+			container.innerHTML += `
+						<div class="checkbox-item">
+							<input type="checkbox" id="segment_toggle_all" name="option_all" checked = "true" >
+							<label for="segment_toggle_all">Все</label>
+						</div>`;
+			const allToggle= document.getElementById(`segment_toggle_all`);
+			allToggle.onclick = function(){
+				for(var i =0; i< registeredSegments.length;i++){
+					registeredSegments[i].toggle.checked = allToggle.checked;		
+				}
+				createMapObjects();
+			};
+			for (var i = 0; i< registeredSegments.length; i++) {
+				var newToggle = document.getElementById(`segment_toggle_${i}`);
+				newToggle.checked = true;
+				newToggle.onclick = function(){
+					allToggle.checked = false;
+					createMapObjects();
+				}
+				registeredSegments[i].toggle = newToggle;
+			}
+		}
+
+		function allProductsClicked(){
+			const state = document.getElementById(`allProducts_toggle`).checked;
+			document.getElementById(`nBox_toggle`).checked = state;			
+			document.getElementById(`nDesk_toggle`).checked = state;			
+			document.getElementById(`content_toggle`).checked = state;
+			createMapObjects();
+		}
+		function productClicked(){
+			document.getElementById(`allProducts_toggle`).checked = false;
+			createMapObjects();			
+		}
+		function usageClicked(){
+			createMapObjects();			
+		}
+
+
+		async function parseData(){
+			const response = await fetch("./data.csv");	
+			const textData = await response.text();					
+			const results = Papa.parse(textData,{header:true});
+			console.log("Loaded items: " + results.data.length);
+			var id = 0;
+			for(var i =0; i<results.data.length;i++){
+				const item = results.data[i];
+				if(item["Координаты"]!=""){
+
+					const convertedItem = {
+						/*geometry:{
+							type:'Point',
+							coordinates:item["Координаты"].split(',')
+						},*/
+						coordinates:item["Координаты"].split(','),
+						properties:{
+							data: [
+								{ weight: Number(item["ND"]), color: nettleDeskColor },
+								{ weight: Number(item["NB"]), color: nettleBoxColor }
+							],
+							iconContent:"",
+							id:id++
+						},
+						options:{							
+							iconLayout: "default#pieChart",
+							iconPieChartRadius: 15,
+							iconPieChartCoreRadius: 5
+						},
+						type:"Feature",
+						name:item["Полное наименование заказчика"],						
+						address:item["Адрес"],					
+						year:Number(item["Год поставки"]),				
+						partner:item["Партнёр"],									
+						usage:item["Использование"],								
+						coordinatesAreRelative:(item["Координаты приблизительны"]=="1"),
+						nbCount:Number(item["NB"]),
+						ndCount:Number(item["ND"]),						
+						contentList:item["Контент"],			
+						city:item["Город"],		
+						media:item["Фото/видео"],
+						social:item["Соцсети"],
+						segment:item["Сегмент"]
+					}
+					if(registeredSegments.findIndex((x)=>x.name == convertedItem.segment)<0){
+						registeredSegments.push({name:convertedItem.segment});
+					}
+					mapItems.push(convertedItem);
+				}
+			}
+			dataInitialized = true;
+			createSegmentCheckboxes();
+			createMapObjects();
+		}
+
+		function createMapObjects(){
+			if(!mapInitialized || !dataInitialized){
+				return;
+			}
+			clusterer.removeAll();
+			for(var i =0; i< mapItems.length; i++){
+				if(!filterMapItem(mapItems[i])){
+					continue;
+				}				
+				var placemark = new ymaps.Placemark(
+				mapItems[i].coordinates,
+				mapItems[i].properties,
+				mapItems[i].options	
+				);
+				placemark.events.add(["click"], mapObjectClicked);
+				clusterer.add(placemark);				
+			}
+			map.geoObjects.add(clusterer);
+		}
+
+		function mapObjectClicked(event){
+			const id = event.originalEvent.target.properties._data.id;
+			//alert(mapItems[id].name);
+			setPointInfoPanelVisible(true);
+			document.getElementById('client_name').innerHTML = mapItems[id].name;
+			if(mapItems[id].partner!=""){
+				document.getElementById('partner_name').innerHTML = mapItems[id].partner;
+			}else{
+				document.getElementById('partner_name').innerHTML = "—";
+			}
+			document.getElementById('nbox_count').innerHTML = mapItems[id].nbCount;
+			document.getElementById('ndesk_count').innerHTML = mapItems[id].ndCount; 
+			document.getElementById('content_list').innerHTML = mapItems[id].contentList.replace(/\s/gm,"<br/>");
+		
+			document.getElementById('usage_info').innerHTML = mapItems[id].usage;
+			const linksElement = document.getElementById('info_links');
+			var links = mapItems[id].media.split('\n');
+			links = links.concat(mapItems[id].social.split('\n'));
+			linksElement.innerHTML = "";
+			for(var i =0; i< links.length;i++){
+				linksElement.innerHTML+='<a target="_blank" rel="noopener noreferrer" href="'+ links[i]+'">'+links[i]+'</a><br/>';
+			}
+		}
+
+		function filterMapItem(item){
+			//years
+			for(var i =0; i<yearToggles.length;i++){
+				if(!yearToggles[i].toggle.checked){
+					if(item.year == yearToggles[i].year){
+						return false;
+					}
+				}
+			}
+			//products
+			var productsFilter = false;
+			if(document.getElementById('nBox_toggle').checked && item.nbCount>0){
+				productsFilter = true;
+			}
+			else if(document.getElementById('nDesk_toggle').checked && item.ndCount>0){
+				productsFilter = true;
+			}
+			else if(document.getElementById('content_toggle').checked && item.contentList!=""){
+				productsFilter = true;
+			}
+			if(!productsFilter){
+				return false;
+			}
+			//segments
+			for(var i =0; i< registeredSegments.length;i++){
+				if(!registeredSegments[i].toggle.checked){
+					if(item.segment==registeredSegments[i].name){
+						return false;
+					}
+				}
+			}		
+			//usage
+			if(item.usage!=""){
+				var usageFilter = false;	
+				if(document.getElementById('usage_active_toggle').checked && item.usage.toLowerCase() == usageActive){
+					usageFilter = true;
+				}
+				else if(document.getElementById('usage_neutral_toggle').checked && item.usage.toLowerCase() == usageNeutral){
+					usageFilter =  true;
+				}
+				else if(document.getElementById('usage_negative_toggle').checked && item.usage.toLowerCase() == usageNegative){
+					usageFilter =  true;
+				}			
+				if(!usageFilter){
+					return false;
+				}
+			}
+			//supplies
+			if(document.getElementById('self_supply_toggle').checked && item.partner != ""){
+				return false;
+			}
+			else if(document.getElementById('partner_supply_toggle').checked && item.partner == ""){
+				return false;
+			}
+			return true;
+		}
+		function setPointInfoPanelVisible(visible){			
+			var panel = document.getElementById("point_info_panel");
+			if (panel.classList.contains('hidden')==visible) {
+				panel.classList.toggle('hidden');
+			}
+		}
+		
+	</script>
+
+</head>
+
+<body>
+	<div id = "vertical_layout">
+		<div id="header">
+			<div id="filters_menu">
+				<div class="dropdown">
+					<button id="show_years" onclick="showYearsFilter()"  class = "filters_menu_item">Год поставки</button>
+					<div id="years_filter" class="dropdown_content hidden">
+					</div>
+				</div>
+				<div class="dropdown">
+					<button id="show_years" onclick="showProductsFilter()"  class = "filters_menu_item">Продукты</button>
+					<div id="products_filter" class="dropdown_content hidden">
+						<div class="checkbox-item">
+							<input type="checkbox" onclick="productClicked()"  id="nBox_toggle" name="nBox_toggle" checked="true">
+							<label for="nBox_toggle">NettleBox</label>
+						</div>
+						<div class="checkbox-item">
+							<input type="checkbox" onclick="productClicked()"  id="nDesk_toggle" name="nDesk_toggle" checked="true">
+							<label for="nDesk_toggle">NettleDesk</label>
+						</div>
+						<div class="checkbox-item">
+							<input type="checkbox" onclick="productClicked()" id="content_toggle" name="content_toggle" checked="true">
+							<label for="content_toggle">Контент</label>
+						</div>
+						<div class="checkbox-item">
+							<input type="checkbox" onclick="allProductsClicked()" id="allProducts_toggle" name="allProducts_toggle" checked="true">
+							<label for="allProducts_toggle">Все</label>
+						</div>
+					</div>
+				</div>
+				<div class="dropdown">
+					<button id="show_segments" onclick="showSegmentsFilter()"  class = "filters_menu_item">Сегмент</button>
+					<div id="segments_filter" class="dropdown_content hidden">
+
+					</div>
+				</div>
+				<div class="dropdown">
+					<button id="show_usage" onclick="showUsageFilter()"  class = "filters_menu_item">Использование</button>
+					<div id="usage_filter" class="dropdown_content hidden">
+						<div class="checkbox-item">
+							<input type="checkbox" onclick="usageClicked()"  id="usage_active_toggle" name="usage_active_toggle" checked="true">
+							<label for="usage_active_toggle">Активное</label>
+						</div>
+						<div class="checkbox-item">
+							<input type="checkbox" onclick="usageClicked()"  id="usage_neutral_toggle" name="usage_neutral_toggle" checked="true">
+							<label for="usage_neutral_toggle">Нейтральное</label>
+						</div>
+						<div class="checkbox-item">
+							<input type="checkbox" onclick="usageClicked()"  id="usage_negative_toggle" name="usage_negative_toggle" checked="true">
+							<label for="usage_negative_toggle">Негативное</label>
+						</div>
+					</div>
+				</div>
+				<div class="dropdown">
+					<button id="show_years" onclick="showMiscFilters()"  class = "filters_menu_item">Дополнительные фильтры</button>
+					<div id="misc_filters" class="dropdown_content hidden" style="width: 200px">
+						<div class="checkbox-item">
+							<input type="radio" onclick="createMapObjects()"  id="self_supply_toggle" name="supply_toggle_group" checked="false">
+							<label for="self_supply_toggle">Собственные поставки</label>
+						</div>
+						<div class="checkbox-item">
+							<input type="radio" onclick="createMapObjects()"  id="partner_supply_toggle" name="supply_toggle_group" checked="false">
+							<label for="partner_supply_toggle">Партнёрские поставки</label>
+						</div>
+						<div class="checkbox-item">
+							<input type="radio" onclick="createMapObjects()" id="any_supply_toggle" name="supply_toggle_group" checked="true">
+							<label for="any_supply_toggle">Все</label>
+						</div>
+					</div>
+				</div>
+				<div style="display:flex;align-items: center;">
+					<label for="site-search" style="">Поиск:</label>
+<input type="search" id="point_search" name="point_search" />
+
+<button>Search</button>
+				</div>
+			</div>
+		</div>
+		<div id="map"></div>
+	</div>
+	
+	<div id="point_info_panel" class="right_panel hidden">
+		<button onclick="setPointInfoPanelVisible(false)" style="position:sticky; top:0; right: 0; width:2em;height:2m;">X</button>
+		<div style="margin: 1em;">
+			<h1 id="client_name">Наименование заказчика</h1>
+			<p class="small_text" id:"partner_name">Партнёр: <span id="partner_name">имя партнёра</span></p>
+			<h2>
+				Продукты:
+			</h2>
+			<p>
+				<b>NettleBox:</b> <span id="nbox_count"></span>
+			</p>
+			<p>
+				<b>NettleDesk:</b> <span id="ndesk_count"></span>
+			</p>
+			<p>
+				<b>Контент:</b> 
+			</p>
+			<p id="content_list"></p>
+			<p>
+				<b>Использование:</b> <span id="usage_info"></span>
+			</p>
+			<p>
+				<b>Ссылки:</b>
+				<p id="info_links">
+
+				</p> 
+			</p>
+		</div>
+	</div>	
+
+</body>
+
+</html>

@@ -397,9 +397,10 @@ body:has(.right_panel:not(.hidden)) .map-preview { display:none; }
  .masthead { top:10px; left:10px; right:10px; height:44px; gap:6px; }
  .wordmark { flex-shrink:0; height:44px; padding:0 11px; gap:0; font-size:13px; letter-spacing:.8px; border-radius:14px; }
  .brand-title, .brand-slash { display:none; }
- .header-controls { min-width:0; max-width:100%; height:44px; padding:0 5px; gap:4px; border-radius:14px; overflow-x:auto; scrollbar-width:none; }
+ .header-controls { min-width:0; max-width:100%; height:44px; padding:0 5px; gap:4px; border-radius:14px; overflow-x:auto; overflow-y:hidden; overscroll-behavior:contain; touch-action:pan-x; scrollbar-width:none; }
  .header-controls::-webkit-scrollbar { display:none; }
  .tour-toggle { flex-shrink:0; width:32px; min-height:32px; padding:0; }
+ .tour-toggle::after { display:none; }
  .haptic-toggle { flex-shrink:0; min-width:32px; min-height:32px; padding:0 6px; }
  .segmented-control { flex-shrink:0; }
  .segmented-btn { min-width:26px; min-height:26px; padding:3px 6px; font-size:11px; }

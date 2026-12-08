@@ -1,0 +1,45 @@
+/* Theme tokens */
+:root {
+ color-scheme:light;
+ --bg:#f2f5f7; --panel:#ffffff;
+ --panel-glass:rgba(255, 255, 255, .8);
+ --panel-glass-strong:rgba(255, 255, 255, .88);
+ --panel-specular:inset 0 1px 0 rgba(255, 255, 255, .9);
+ --text:#132329; --muted:#546770; --line:rgba(20, 42, 54, .11);
+ --accent:#077d91; --selected:rgba(10, 176, 203, .13); --fill:rgba(20, 42, 54, .055); --hover:rgba(10, 176, 203, .09);
+ --spotlight:rgba(10, 176, 203, .14);
+ --vignette:radial-gradient(ellipse at 50% 48%, transparent 58%, rgba(16, 36, 48, .12) 100%);
+ --shadow:0 12px 38px rgba(15, 33, 46, .11), 0 2px 6px rgba(15, 33, 46, .06);
+ --shadow-elevated:0 22px 54px rgba(15, 33, 46, .16), 0 4px 12px rgba(15, 33, 46, .08);
+ --brand-primary:#0ab0cb; --brand-secondary:#12bad5;
+ --product-nb:#1764df; --product-nd:#08874f;
+ --cluster-core:#122533; --cluster-count:#fff; --cluster-divider:#f8fafc;
+ --map-background:#dfe9ee;
+ --map-grade:saturate(.64) contrast(1.04) brightness(1.025);
+ --map-marker-shadow:0 3px 10px rgba(20, 46, 66, .28);
+ --font-body:14px; --font-caption:12px; --font-title:22px; --font-interface:'Montserrat',Arial,sans-serif;
+ --header:64px; --sidebar:348px; --radius:18px;
+ --space-1:4px; --space-2:8px; --space-3:12px; --space-4:16px; --space-6:24px;
+ --duration:180ms;
+ --ease-spring:cubic-bezier(.16, 1, .3, 1);
+}
+:root[data-theme="dark"] {
+ color-scheme:dark; --bg:#0d161b; --panel:#162329;
+ --panel-glass:rgba(19, 31, 38, .78);
+ --panel-glass-strong:rgba(21, 34, 41, .86);
+ --panel-specular:inset 0 1px 0 rgba(255, 255, 255, .09);
+ --text:#edf6f8; --muted:#9fb4be; --line:rgba(210, 238, 246, .12); --accent:#45d4e8;
+ --product-nb:#60aaff; --product-nd:#42ed92;
+ --map-background:#14242f;
+ --map-grade:invert(.88) hue-rotate(178deg) saturate(1.65) contrast(1.06) brightness(1.05);
+ --map-marker-shadow:0 4px 14px rgba(4, 10, 18, .65);
+ --selected:rgba(69, 212, 232, .16); --fill:rgba(220, 242, 250, .07); --hover:rgba(69, 212, 232, .12);
+ --spotlight:rgba(69, 212, 232, .18);
+ --vignette:radial-gradient(ellipse at 50% 48%, transparent 52%, rgba(5, 11, 16, .48) 100%);
+ --shadow:0 16px 44px rgba(0, 0, 0, .42), 0 2px 8px rgba(0, 0, 0, .28);
+ --shadow-elevated:0 26px 64px rgba(0, 0, 0, .55), 0 4px 14px rgba(0, 0, 0, .35);
+}
+@media(prefers-reduced-transparency:reduce) {
+ :root { --panel-glass:var(--panel); --panel-glass-strong:var(--panel); }
+ :root[data-theme="dark"] { --panel-glass:var(--panel); --panel-glass-strong:var(--panel); }
+}

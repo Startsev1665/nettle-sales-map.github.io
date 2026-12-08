@@ -1,0 +1,274 @@
+@property --ring-angle {
+  syntax:'<angle>';
+  initial-value:0deg;
+  inherits:false;
+}
+
+.nettle-marker {
+  --marker-size:18px;
+  --product-share:0%;
+  --phase:0s;
+  --marker-ink:color-mix(in srgb, var(--product-nb) var(--product-share), var(--product-nd));
+  --marker-glow:color-mix(in srgb, var(--marker-ink) 38%, transparent);
+  --marker-ambient:color-mix(in srgb, var(--marker-ink) 18%, transparent);
+  position:absolute;
+  left:calc(var(--marker-size)/-2);
+  top:calc(var(--marker-size)/-2);
+  width:var(--marker-size);
+  height:var(--marker-size);
+  border-radius:50%;
+  cursor:pointer;
+  transition:transform 260ms cubic-bezier(.16, 1, .3, 1), box-shadow 240ms ease;
+  animation:marker-enter 280ms cubic-bezier(.16, 1, .3, 1);
+  will-change:transform;
+}
+
+/* Soft ground contact shadow for 3D levitation */
+.marker-shadow {
+  position:absolute;
+  left:14%;
+  right:14%;
+  bottom:-4px;
+  height:5px;
+  border-radius:50%;
+  background:rgba(12, 28, 40, .24);
+  filter:blur(3px);
+  pointer-events:none;
+  z-index:-2;
+  transform-origin:center;
+  transition:transform 260ms cubic-bezier(.16, 1, .3, 1), opacity 260ms ease;
+}
+:root[data-theme="dark"] .marker-shadow {
+  background:rgba(0, 0, 0, .58);
+}
+
+.marker-halo {
+  position:absolute;
+  inset:-4px;
+  border-radius:50%;
+  pointer-events:none;
+  z-index:-1;
+  opacity:0;
+}
+
+/* Clusters */
+.nettle-marker--cluster {
+  box-shadow:0 4px 14px rgba(15, 33, 46, .16), 0 0 0 3px var(--marker-ambient);
+}
+:root[data-theme="dark"] .nettle-marker--cluster {
+  box-shadow:0 4px 18px rgba(0, 0, 0, .5), 0 0 0 4px var(--marker-ambient);
+}
+
+.nettle-marker--cluster .marker-ring {
+  position:absolute;
+  inset:0;
+  border-radius:inherit;
+  background:conic-gradient(from -90deg, var(--product-nb) 0 var(--product-share), var(--product-nd) 0 100%);
+}
+
+.nettle-marker--cluster.has-mixed-products .marker-ring {
+  --cluster-split:clamp(16%, var(--product-share), 84%);
+  background:conic-gradient(
+    from -90deg,
+    var(--product-nb) 0 calc(var(--cluster-split) - 1.2%),
+    var(--panel) 0 calc(var(--cluster-split) + 1.2%),
+    var(--product-nd) 0 98.8%,
+    var(--panel) 0 100%
+  );
+}
+
+/* Exact integer 4px ring for pixel-perfect symmetry on all DPI scales */
+.nettle-marker--cluster .marker-core {
+  position:absolute;
+  inset:4px;
+  display:grid;
+  place-items:center;
+  border-radius:50%;
+  background:rgba(255, 255, 255, .95);
+  color:#132329;
+  font:700 12px/1 var(--font-interface);
+  font-variant-numeric:tabular-nums;
+  letter-spacing:-.02em;
+  box-shadow:inset 0 .5px 0 rgba(255, 255, 255, 1), 0 1px 2px rgba(15, 33, 46, .08);
+  transition:transform 240ms cubic-bezier(.16, 1, .3, 1), background 180ms ease;
+}
+:root[data-theme="dark"] .nettle-marker--cluster .marker-core {
+  background:rgba(19, 32, 40, .92);
+  color:#f0f8fa;
+  box-shadow:inset 0 .5px 0 rgba(255, 255, 255, .14);
+}
+
+/* Gentle breathing network pulse on major city hubs (10+ projects) */
+.nettle-marker--cluster.is-hub .marker-halo {
+  border:1.5px solid var(--marker-ink);
+  animation:hub-breathe 4.4s cubic-bezier(.16, 1, .3, 1) var(--phase, 0s) infinite;
+}
+
+/* Single points */
+.nettle-marker--point {
+  box-shadow:0 2px 8px rgba(15, 33, 46, .22), 0 0 0 2.5px var(--marker-ambient);
+}
+
+.nettle-marker--point .marker-ring {
+  position:absolute;
+  inset:0;
+  border:2px solid #fff;
+  border-radius:inherit;
+  background:conic-gradient(from -90deg, var(--product-nb) 0 var(--product-share), var(--product-nd) 0 100%);
+}
+:root[data-theme="dark"] .nettle-marker--point .marker-ring {
+  border-color:rgba(235, 248, 255, .9);
+}
+
+.nettle-marker--point .marker-core {
+  position:absolute;
+  inset:6px;
+  border-radius:50%;
+  background:#fff;
+  opacity:.92;
+}
+
+.nettle-marker.no-products { --marker-ink:var(--muted); }
+.nettle-marker.no-products .marker-ring { background:var(--muted); }
+.nettle-marker.is-in-group {
+  box-shadow:0 0 0 1.5px var(--marker-ink), 0 0 12px var(--marker-glow), var(--map-marker-shadow);
+  animation-name:marker-unfold;
+  animation-duration:300ms;
+}
+
+/* 3D hover levitation */
+.nettle-marker:is(.is-hovered,.is-pointer-over,.vector-marker:hover,.vector-marker:focus-visible):not(.is-selected) {
+  transform:translateY(-3.5px) scale(1.14);
+  box-shadow:0 8px 20px var(--marker-glow), 0 0 0 4px var(--marker-glow);
+}
+.nettle-marker:is(.is-hovered,.is-pointer-over):not(.is-selected) .marker-shadow {
+  transform:translateY(4px) scale(.76);
+  opacity:.4;
+}
+.nettle-marker--cluster:is(.is-hovered,.is-pointer-over) .marker-core {
+  transform:scale(1.04);
+}
+
+/* Selected point: elastic drop + gentle levitation + rotating holographic ground ring */
+.nettle-marker--point.is-selected {
+  --drop-offset:-16px;
+  background:transparent;
+  box-shadow:none;
+}
+
+.nettle-marker--point.is-selected .marker-shadow {
+  bottom:-2px;
+  animation:shadow-levitate 2.8s ease-in-out 480ms infinite;
+}
+
+.nettle-marker--point.is-selected .marker-halo {
+  inset:-11px;
+  opacity:1;
+  transform:scaleY(.62);
+  background:conic-gradient(
+    from var(--ring-angle),
+    var(--marker-ink) 0deg,
+    transparent 75deg,
+    var(--brand-primary) 180deg,
+    transparent 255deg,
+    var(--marker-ink) 360deg
+  );
+  -webkit-mask:radial-gradient(farthest-side, transparent calc(100% - 2.5px), #000 calc(100% - 2px));
+  mask:radial-gradient(farthest-side, transparent calc(100% - 2.5px), #000 calc(100% - 2px));
+  animation:ring-orbit 3.6s linear infinite;
+}
+
+.nettle-marker--point.is-selected .marker-ring {
+  z-index:1;
+  inset:-4px;
+  translate:0 var(--drop-offset);
+  rotate:-45deg;
+  border-radius:50% 50% 50% 10%;
+  box-shadow:0 0 0 1.5px var(--marker-ink), 0 0 18px var(--marker-glow), var(--map-marker-shadow);
+  animation:
+    marker-drop 480ms cubic-bezier(.16, 1, .3, 1) both,
+    marker-levitate 2.8s ease-in-out 480ms infinite;
+}
+
+.nettle-marker--point.is-selected .marker-core {
+  z-index:2;
+  inset:4px;
+  translate:0 var(--drop-offset);
+  animation:
+    marker-drop 480ms cubic-bezier(.16, 1, .3, 1) both,
+    marker-levitate 2.8s ease-in-out 480ms infinite;
+}
+
+.nettle-marker--point.is-selected::before,
+.nettle-marker--point.is-selected::after {
+  content:'';
+  position:absolute;
+  inset:-3px;
+  border:2px solid var(--marker-ink);
+  border-radius:50%;
+  opacity:0;
+  pointer-events:none;
+  animation:marker-wave 900ms cubic-bezier(.16, 1, .3, 1) 140ms both;
+}
+
+.nettle-marker--point.is-selected::after { animation-delay:320ms; border-width:1.5px; }
+.vector-marker { min-height:0; padding:0; background:var(--panel); }
+.vector-marker-label { left:0; top:-32px; width:max-content; }
+
+/* Cluster Click Burst + Micro-Sparks */
+.cluster-pulse {
+  position:absolute;
+  z-index:3000;
+  width:var(--pulse-size);
+  height:var(--pulse-size);
+  translate:-50% -50%;
+  pointer-events:none;
+}
+
+.cluster-pulse span {
+  position:absolute;
+  inset:0;
+  border:2px solid var(--product-nb);
+  border-radius:50%;
+  box-shadow:0 0 0 1px var(--panel);
+}
+.cluster-pulse span + span { border-color:var(--product-nd); }
+
+.pulse-spark {
+  position:absolute;
+  left:50%;
+  top:50%;
+  width:6px;
+  height:6px;
+  border-radius:50%;
+  box-shadow:0 0 8px currentColor, 0 0 0 1px rgba(255, 255, 255, .75);
+  pointer-events:none;
+}
+
+@keyframes ring-orbit { to { --ring-angle:360deg; } }
+@keyframes hub-breathe {
+  0% { opacity:0; scale:.92; }
+  14% { opacity:.42; }
+  55% { opacity:0; scale:1.75; }
+  100% { opacity:0; scale:1.75; }
+}
+@keyframes marker-enter { from { opacity:0; scale:.65; } to { opacity:1; scale:1; } }
+@keyframes marker-unfold { 0% { scale:.74; } 60% { scale:1.09; } 100% { scale:1; } }
+@keyframes marker-drop {
+  0% { translate:0 calc(var(--drop-offset) - 18px); scale:.68; }
+  55% { translate:0 calc(var(--drop-offset) + 2px); scale:1.08 .92; }
+  100% { translate:0 var(--drop-offset); scale:1; }
+}
+@keyframes marker-levitate {
+  0%, 100% { translate:0 var(--drop-offset); }
+  50% { translate:0 calc(var(--drop-offset) - 3px); }
+}
+@keyframes shadow-levitate {
+  0%, 100% { transform:scale(1); opacity:.55; }
+  50% { transform:scale(.82); opacity:.3; }
+}
+@keyframes marker-wave {
+  0% { opacity:0; scale:.6; }
+  18% { opacity:.82; }
+  100% { opacity:0; scale:3.1; }
+}

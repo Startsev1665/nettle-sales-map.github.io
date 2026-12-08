@@ -1,479 +1,378 @@
 <!DOCTYPE html>
-<html xmlns="http://www.w3.org/1999/xhtml">
+<html lang="ru">
 <head>
-	<link rel="stylesheet" href="index.css">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script type="importmap">
+{
+  "imports": {
+    "./src/config.js": "./src/config.js?v=4",
+    "./src/data/csv-source.js": "./src/data/csv-source.js?v=2",
+    "./src/data/normalize-sales.js": "./src/data/normalize-sales.js?v=3",
+    "./src/data/sales-store.js": "./src/data/sales-store.js?v=4",
+    "./src/i18n/index.js": "./src/i18n/index.js?v=2",
+    "./src/i18n/messages.js": "./src/i18n/messages.js?v=4",
+    "./src/map/camera.js": "./src/map/camera.js?v=2",
+    "./src/map/cluster-details.js": "./src/map/cluster-details.js?v=2",
+    "./src/map/flight-arcs.js": "./src/map/flight-arcs.js?v=2",
+    "./src/map/group-pulse.js": "./src/map/group-pulse.js?v=2",
+    "./src/map/marker-style.js": "./src/map/marker-style.js?v=2",
+    "./src/map/panorama.js": "./src/map/panorama.js?v=2",
+    "./src/map/presentation.js": "./src/map/presentation.js?v=2",
+    "./src/map/yandex-map.js": "./src/map/yandex-map.js?v=2",
+    "./src/map/yandex-vector-map.js": "./src/map/yandex-vector-map.js?v=2",
+    "./src/ui/details-view.js": "./src/ui/details-view.js?v=3",
+    "./src/ui/editor-view.js": "./src/ui/editor-view.js?v=3",
+    "./src/ui/filters-view.js": "./src/ui/filters-view.js?v=2",
+    "./src/ui/filter-summary.js": "./src/ui/filter-summary.js?v=2",
+    "./src/ui/hologram-shader.js": "./src/ui/hologram-shader.js?v=2",
+    "./src/ui/motion.js": "./src/ui/motion.js?v=2",
+    "./src/ui/results-view.js": "./src/ui/results-view.js?v=2",
+    "./src/ui/sheet-gesture.js": "./src/ui/sheet-gesture.js?v=2",
+    "./src/ui/tour.js": "./src/ui/tour.js?v=2",
+    "./src/ui/map-preview.js": "./src/ui/map-preview.js?v=2"
+  }
+}
+</script>
+<script type="module" src="./src/theme/init.js"></script>
+<script src="./papaparse.min.js" defer></script>
+<script type="module" src="./src/app.js?v=4"></script>
+	<link rel="stylesheet" href="./index.css?v=6">
 
 	<title>Карта продаж Nettle</title>
 
 	<meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
 
-	<script src="https://api-maps.yandex.ru/2.1/?apikey=wow&lang=ru_RU" type="text/javascript">
-	</script>
-	<script src="papaparse.min.js"></script>
-
-	<script type="text/javascript">
-		const nettleDeskColor = "#22AA22";
-		const nettleBoxColor = "#2288DD";
-		const usageActive = "активное";		
-		const usageNeutral = "нейтральное";
-		const usageNegative = "негативное";
-		parseData();
-		ymaps.ready(init);
-		var map;
-		var panSpeed = 1;
-		var mapInitialized = false;
-		var dataInitialized = false;
-		const yearToggles = new Array();
-		const mapItems = new Array();
-		const registeredSegments = new Array();
-
-		var clusterer; 
-		
-		document.addEventListener('click', function (event) {
-			if (!event.target.matches('.filters_menu_item') &&
-				!event.target.closest('.dropdown_content')) {
-				closeDropdowns();
-			}
-		});
-
-	
-		function init() {
-			map = new ymaps.Map("map", {
-				center: [55.607494, 74.913966],
-				zoom: 4,
-				controls: [],
-				behaviors: ['drag', 'scrollZoom']
-			});
-			map.onclick = function (event) {
-				closeDropdowns();
-			}
-			clusterer = new ymaps.Clusterer({});
-			clusterer.createCluster = function(center,geoObjects){
-				var clusterPlacemark = ymaps.Clusterer.prototype.createCluster.call(this, center, geoObjects);
-				var nbCount = 0;
-				var ndCount = 0;
-				for(var i =0; i< geoObjects.length; i++){
-					var id = geoObjects[i].properties._data.id;
-					if(id==undefined){
-						continue;
-					}
-					var item = mapItems[id];
-					nbCount += item.nbCount;
-					ndCount += item.ndCount;					
-				}
-				clusterPlacemark.properties.set({
-					data: [
-						{ weight: nbCount, color: nettleBoxColor },
-						{ weight: ndCount, color: nettleDeskColor }
-					],
-					iconContent: geoObjects.length
-				});				
-    			clusterPlacemark.options.set('iconLayout', 'default#pieChart');
-				clusterPlacemark.options.set('iconPieChartRadius', 25);
-				clusterPlacemark.options.set('iconPieChartCoreRadius', 15);
-				
-				return clusterPlacemark;
-			};
-
-			createYearCheckboxes();
-
-			mapInitialized = true;
-			createMapObjects();
-		}
-
-		function showYearsFilter() {
-			closeDropdowns();
-			document.getElementById("years_filter").classList.toggle("hidden");
-		}
-		
-		function showProductsFilter() {
-			closeDropdowns();
-			document.getElementById("products_filter").classList.toggle("hidden");
-		}
-
-		function showSegmentsFilter() {
-			closeDropdowns();
-			document.getElementById("segments_filter").classList.toggle("hidden");
-		}
-		function showUsageFilter() {
-			closeDropdowns();
-			document.getElementById("usage_filter").classList.toggle("hidden");
-		}
-		function showMiscFilters() {
-			closeDropdowns();
-			document.getElementById("misc_filters").classList.toggle("hidden");
-		}
-
-		function closeDropdowns() {
-			var dropdowns = document.getElementsByClassName("dropdown_content");
-			var i;
-			for (i = 0; i < dropdowns.length; i++) {
-				var openDropdown = dropdowns[i];
-				if (!openDropdown.classList.contains('hidden')) {
-					openDropdown.classList.add('hidden');
-				}
-			}
-		}
-
-		function createYearCheckboxes() {
-			const container = document.getElementById('years_filter');
-			//container.innerHTML = '';
-			for (let i = 2018; i <= 2026; i++) {
-				container.innerHTML += `
-						<div class="checkbox-item">
-							<input type="checkbox" id="year_toggle_${i}" name="option${i}">
-							<label for="year_toggle_${i}">${i}</label>
-						</div>`;
-			}
-
-			container.innerHTML += `
-						<div class="checkbox-item">
-							<input type="checkbox" id="year_toggle_all" name="option_all" checked = "true" >
-							<label for="year_toggle_all">Все</label>
-						</div>`;
-			const allToggle= document.getElementById(`year_toggle_all`);
-			allToggle.onclick = function(){
-				for(var i =0; i< yearToggles.length;i++){
-					yearToggles[i].toggle.checked = allToggle.checked;		
-				}
-				createMapObjects();
-			};
-
-			for (let i = 2018; i <= 2026; i++) {
-				var newToggle = document.getElementById(`year_toggle_${i}`);
-				newToggle.checked = true;
-				newToggle.onclick = function(){
-					allToggle.checked = false;
-					createMapObjects();
-				}
-				yearToggles.push({toggle:newToggle, year:i});
-			}
-		}
-
-		function createSegmentCheckboxes(){
-			const container = document.getElementById('segments_filter');
-			for(var i = 0; i< registeredSegments.length; i++){
-				container.innerHTML += `
-						<div class="checkbox-item">
-							<input type="checkbox" id="segment_toggle_${i}" name="option${i}>
-							<label for="segment_toggle_${i}">${registeredSegments[i].name}</label>
-						</div>`;
-			}
-			container.innerHTML += `
-						<div class="checkbox-item">
-							<input type="checkbox" id="segment_toggle_all" name="option_all" checked = "true" >
-							<label for="segment_toggle_all">Все</label>
-						</div>`;
-			const allToggle= document.getElementById(`segment_toggle_all`);
-			allToggle.onclick = function(){
-				for(var i =0; i< registeredSegments.length;i++){
-					registeredSegments[i].toggle.checked = allToggle.checked;		
-				}
-				createMapObjects();
-			};
-			for (var i = 0; i< registeredSegments.length; i++) {
-				var newToggle = document.getElementById(`segment_toggle_${i}`);
-				newToggle.checked = true;
-				newToggle.onclick = function(){
-					allToggle.checked = false;
-					createMapObjects();
-				}
-				registeredSegments[i].toggle = newToggle;
-			}
-		}
-
-		function allProductsClicked(){
-			const state = document.getElementById(`allProducts_toggle`).checked;
-			document.getElementById(`nBox_toggle`).checked = state;			
-			document.getElementById(`nDesk_toggle`).checked = state;			
-			document.getElementById(`content_toggle`).checked = state;
-			createMapObjects();
-		}
-		function productClicked(){
-			document.getElementById(`allProducts_toggle`).checked = false;
-			createMapObjects();			
-		}
-		function usageClicked(){
-			createMapObjects();			
-		}
-
-
-		async function parseData(){
-			const response = await fetch("./data.csv");	
-			const textData = await response.text();					
-			const results = Papa.parse(textData,{header:true});
-			console.log("Loaded items: " + results.data.length);
-			var id = 0;
-			for(var i =0; i<results.data.length;i++){
-				const item = results.data[i];
-				if(item["Координаты"]!=""){
-
-					const convertedItem = {
-						/*geometry:{
-							type:'Point',
-							coordinates:item["Координаты"].split(',')
-						},*/
-						coordinates:item["Координаты"].split(','),
-						properties:{
-							data: [
-								{ weight: Number(item["ND"]), color: nettleDeskColor },
-								{ weight: Number(item["NB"]), color: nettleBoxColor }
-							],
-							iconContent:"",
-							id:id++
-						},
-						options:{							
-							iconLayout: "default#pieChart",
-							iconPieChartRadius: 15,
-							iconPieChartCoreRadius: 5
-						},
-						type:"Feature",
-						name:item["Полное наименование заказчика"],						
-						address:item["Адрес"],					
-						year:Number(item["Год поставки"]),				
-						partner:item["Партнёр"],									
-						usage:item["Использование"],								
-						coordinatesAreRelative:(item["Координаты приблизительны"]=="1"),
-						nbCount:Number(item["NB"]),
-						ndCount:Number(item["ND"]),						
-						contentList:item["Контент"],			
-						city:item["Город"],		
-						media:item["Фото/видео"],
-						social:item["Соцсети"],
-						segment:item["Сегмент"]
-					}
-					if(registeredSegments.findIndex((x)=>x.name == convertedItem.segment)<0){
-						registeredSegments.push({name:convertedItem.segment});
-					}
-					mapItems.push(convertedItem);
-				}
-			}
-			dataInitialized = true;
-			createSegmentCheckboxes();
-			createMapObjects();
-		}
-
-		function createMapObjects(){
-			if(!mapInitialized || !dataInitialized){
-				return;
-			}
-			clusterer.removeAll();
-			for(var i =0; i< mapItems.length; i++){
-				if(!filterMapItem(mapItems[i])){
-					continue;
-				}				
-				var placemark = new ymaps.Placemark(
-				mapItems[i].coordinates,
-				mapItems[i].properties,
-				mapItems[i].options	
-				);
-				placemark.events.add(["click"], mapObjectClicked);
-				clusterer.add(placemark);				
-			}
-			map.geoObjects.add(clusterer);
-		}
-
-		function mapObjectClicked(event){
-			const id = event.originalEvent.target.properties._data.id;
-			//alert(mapItems[id].name);
-			setPointInfoPanelVisible(true);
-			document.getElementById('client_name').innerHTML = mapItems[id].name;
-			if(mapItems[id].partner!=""){
-				document.getElementById('partner_name').innerHTML = mapItems[id].partner;
-			}else{
-				document.getElementById('partner_name').innerHTML = "—";
-			}
-			document.getElementById('nbox_count').innerHTML = mapItems[id].nbCount;
-			document.getElementById('ndesk_count').innerHTML = mapItems[id].ndCount; 
-			document.getElementById('content_list').innerHTML = mapItems[id].contentList.replace(/\s/gm,"<br/>");
-		
-			document.getElementById('usage_info').innerHTML = mapItems[id].usage;
-			const linksElement = document.getElementById('info_links');
-			var links = mapItems[id].media.split('\n');
-			links = links.concat(mapItems[id].social.split('\n'));
-			linksElement.innerHTML = "";
-			for(var i =0; i< links.length;i++){
-				linksElement.innerHTML+='<a target="_blank" rel="noopener noreferrer" href="'+ links[i]+'">'+links[i]+'</a><br/>';
-			}
-		}
-
-		function filterMapItem(item){
-			//years
-			for(var i =0; i<yearToggles.length;i++){
-				if(!yearToggles[i].toggle.checked){
-					if(item.year == yearToggles[i].year){
-						return false;
-					}
-				}
-			}
-			//products
-			var productsFilter = false;
-			if(document.getElementById('nBox_toggle').checked && item.nbCount>0){
-				productsFilter = true;
-			}
-			else if(document.getElementById('nDesk_toggle').checked && item.ndCount>0){
-				productsFilter = true;
-			}
-			else if(document.getElementById('content_toggle').checked && item.contentList!=""){
-				productsFilter = true;
-			}
-			if(!productsFilter){
-				return false;
-			}
-			//segments
-			for(var i =0; i< registeredSegments.length;i++){
-				if(!registeredSegments[i].toggle.checked){
-					if(item.segment==registeredSegments[i].name){
-						return false;
-					}
-				}
-			}		
-			//usage
-			if(item.usage!=""){
-				var usageFilter = false;	
-				if(document.getElementById('usage_active_toggle').checked && item.usage.toLowerCase() == usageActive){
-					usageFilter = true;
-				}
-				else if(document.getElementById('usage_neutral_toggle').checked && item.usage.toLowerCase() == usageNeutral){
-					usageFilter =  true;
-				}
-				else if(document.getElementById('usage_negative_toggle').checked && item.usage.toLowerCase() == usageNegative){
-					usageFilter =  true;
-				}			
-				if(!usageFilter){
-					return false;
-				}
-			}
-			//supplies
-			if(document.getElementById('self_supply_toggle').checked && item.partner != ""){
-				return false;
-			}
-			else if(document.getElementById('partner_supply_toggle').checked && item.partner == ""){
-				return false;
-			}
-			return true;
-		}
-		function setPointInfoPanelVisible(visible){			
-			var panel = document.getElementById("point_info_panel");
-			if (panel.classList.contains('hidden')==visible) {
-				panel.classList.toggle('hidden');
-			}
-		}
-		
-	</script>
-
 </head>
 
 <body>
-	<div id = "vertical_layout">
-		<div id="header">
-			<div id="filters_menu">
-				<div class="dropdown">
-					<button id="show_years" onclick="showYearsFilter()"  class = "filters_menu_item">Год поставки</button>
+	<div id="vertical_layout">
+<header class="masthead">
+  <a class="wordmark" href="./"><canvas id="masthead_shader" class="masthead-shader-canvas" aria-hidden="true"></canvas><span>NETTLE</span><span class="brand-slash">|</span><span class="brand-title" data-i18n="salesMap">Карта продаж</span></a>
+  <div class="header-controls">
+    <div id="mode_switch" class="segmented-control mode-switch" role="group" data-i18n-label="modeLabel" aria-label="Режим работы">
+      <button type="button" class="segmented-btn" data-mode-value="client" aria-pressed="true" data-i18n="clientMode">Клиент</button>
+      <button type="button" class="segmented-btn" data-mode-value="manager" aria-pressed="false" data-i18n="managerMode">Менеджер</button>
+    </div>
+    <button id="tour_toggle" type="button" class="tour-toggle" data-i18n-label="startTour" data-tooltip="Тур по проектам" aria-label="Тур по проектам" aria-pressed="false" disabled><svg class="icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg></button>
+    <button id="haptic_feedback" class="haptic-toggle" data-i18n-label="hapticHint" aria-pressed="false" hidden><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="8" y="4" width="8" height="16" rx="2"/><path d="m4 8-2 4 2 4m16-8 2 4-2 4"/></svg></button>
+    <a id="map_mode" class="map-mode" hidden></a>
+    <div id="theme" class="segmented-control" role="group" data-i18n-label="theme" aria-label="Тема">
+      <button type="button" class="segmented-btn" data-theme-value="system" data-i18n-label="systemTheme" aria-label="Авто" aria-pressed="true"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg></button>
+      <button type="button" class="segmented-btn" data-theme-value="light" data-i18n-label="lightTheme" aria-label="Светлая" aria-pressed="false"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32 1.41-1.41"/></svg></button>
+      <button type="button" class="segmented-btn" data-theme-value="dark" data-i18n-label="darkTheme" aria-label="Тёмная" aria-pressed="false"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg></button>
+    </div>
+    <div id="language" class="segmented-control" role="group" data-i18n-label="language" aria-label="Язык интерфейса">
+      <button type="button" class="segmented-btn" data-locale-value="ru" aria-pressed="true">RU</button>
+      <button type="button" class="segmented-btn" data-locale-value="en" aria-pressed="false">EN</button>
+    </div>
+  </div>
+</header>
+<div id="status" class="status-toast" role="status" aria-live="polite" hidden></div><button data-i18n="retry" id="retry" hidden>Повторить загрузку</button>
+<div id="map"></div><aside class="workspace" data-i18n-label="workspaceLabel" aria-label="Поиск и проекты"><div id="header" class="toolbar">
+<div id="filters_menu">
+<button id="toggle_filters" aria-expanded="false" aria-controls="filter_groups"><span data-i18n="filtersLabel">Фильтры</span><span id="filter_badge" class="filter-badge" hidden>0</span></button>
+<button id="reset_filters" data-i18n="resetFilters" hidden>Сбросить</button>
+
+				<div id="filter_groups"><div class="dropdown">
+					<button data-i18n="years" id="show_years_filter" data-menu="years_filter" aria-controls="years_filter" aria-expanded="false" class="filters_menu_item">Год поставки</button>
 					<div id="years_filter" class="dropdown_content hidden">
 					</div>
 				</div>
 				<div class="dropdown">
-					<button id="show_years" onclick="showProductsFilter()"  class = "filters_menu_item">Продукты</button>
+					<button data-i18n="products" id="show_products_filter" data-menu="products_filter" aria-controls="products_filter" aria-expanded="false" class="filters_menu_item">Продукты</button>
 					<div id="products_filter" class="dropdown_content hidden">
-						<div class="checkbox-item">
-							<input type="checkbox" onclick="productClicked()"  id="nBox_toggle" name="nBox_toggle" checked="true">
-							<label for="nBox_toggle">NettleBox</label>
-						</div>
-						<div class="checkbox-item">
-							<input type="checkbox" onclick="productClicked()"  id="nDesk_toggle" name="nDesk_toggle" checked="true">
-							<label for="nDesk_toggle">NettleDesk</label>
-						</div>
-						<div class="checkbox-item">
-							<input type="checkbox" onclick="productClicked()" id="content_toggle" name="content_toggle" checked="true">
-							<label for="content_toggle">Контент</label>
-						</div>
-						<div class="checkbox-item">
-							<input type="checkbox" onclick="allProductsClicked()" id="allProducts_toggle" name="allProducts_toggle" checked="true">
-							<label for="allProducts_toggle">Все</label>
-						</div>
+
 					</div>
 				</div>
 				<div class="dropdown">
-					<button id="show_segments" onclick="showSegmentsFilter()"  class = "filters_menu_item">Сегмент</button>
+					<button data-i18n="segments" id="show_segments_filter" data-menu="segments_filter" aria-controls="segments_filter" aria-expanded="false" class="filters_menu_item">Сегмент</button>
 					<div id="segments_filter" class="dropdown_content hidden">
 
 					</div>
 				</div>
-				<div class="dropdown">
-					<button id="show_usage" onclick="showUsageFilter()"  class = "filters_menu_item">Использование</button>
+				<div class="dropdown dropdown--manager-only">
+					<button data-i18n="usage" id="show_usage_filter" data-menu="usage_filter" aria-controls="usage_filter" aria-expanded="false" class="filters_menu_item">Использование</button>
 					<div id="usage_filter" class="dropdown_content hidden">
-						<div class="checkbox-item">
-							<input type="checkbox" onclick="usageClicked()"  id="usage_active_toggle" name="usage_active_toggle" checked="true">
-							<label for="usage_active_toggle">Активное</label>
-						</div>
-						<div class="checkbox-item">
-							<input type="checkbox" onclick="usageClicked()"  id="usage_neutral_toggle" name="usage_neutral_toggle" checked="true">
-							<label for="usage_neutral_toggle">Нейтральное</label>
-						</div>
-						<div class="checkbox-item">
-							<input type="checkbox" onclick="usageClicked()"  id="usage_negative_toggle" name="usage_negative_toggle" checked="true">
-							<label for="usage_negative_toggle">Негативное</label>
-						</div>
-					</div>
-				</div>
-				<div class="dropdown">
-					<button id="show_years" onclick="showMiscFilters()"  class = "filters_menu_item">Дополнительные фильтры</button>
-					<div id="misc_filters" class="dropdown_content hidden" style="width: 200px">
-						<div class="checkbox-item">
-							<input type="radio" onclick="createMapObjects()"  id="self_supply_toggle" name="supply_toggle_group" checked="false">
-							<label for="self_supply_toggle">Собственные поставки</label>
-						</div>
-						<div class="checkbox-item">
-							<input type="radio" onclick="createMapObjects()"  id="partner_supply_toggle" name="supply_toggle_group" checked="false">
-							<label for="partner_supply_toggle">Партнёрские поставки</label>
-						</div>
-						<div class="checkbox-item">
-							<input type="radio" onclick="createMapObjects()" id="any_supply_toggle" name="supply_toggle_group" checked="true">
-							<label for="any_supply_toggle">Все</label>
-						</div>
-					</div>
-				</div>
-				<div style="display:flex;align-items: center;">
-					<label for="site-search" style="">Поиск:</label>
-<input type="search" id="point_search" name="point_search" />
 
-<button>Search</button>
+					</div>
+				</div>
+				<div class="dropdown dropdown--manager-only">
+					<button data-i18n="more" id="show_misc_filters" data-menu="misc_filters" aria-controls="misc_filters" aria-expanded="false" class="filters_menu_item">Дополнительные фильтры</button>
+					<div id="misc_filters" class="dropdown_content hidden">
+						<div class="supply-segmented segmented-control" role="radiogroup">
+							<label class="supply-option segmented-btn" for="any_supply_toggle">
+								<input type="radio" id="any_supply_toggle" name="supply_toggle_group" checked="true">
+								<span data-i18n="all">Все</span>
+							</label>
+							<label class="supply-option segmented-btn" for="self_supply_toggle">
+								<input type="radio" id="self_supply_toggle" name="supply_toggle_group">
+								<span data-i18n="direct">Собственные поставки</span>
+							</label>
+							<label class="supply-option segmented-btn" for="partner_supply_toggle">
+								<input type="radio" id="partner_supply_toggle" name="supply_toggle_group">
+								<span data-i18n="partnerSupply">Партнёрские поставки</span>
+							</label>
+						</div>
+					</div>
+				</div>
+				</div>
+<div class="search-box"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
+					<label data-i18n="search" for="point_search" style="">Поиск:</label>
+<input type="search" id="point_search" name="point_search" /><kbd class="search-kbd" aria-hidden="true">/</kbd><button id="clear_search" data-i18n-label="clearSearch" aria-label="Очистить поиск" hidden>×</button>
+
+
 				</div>
 			</div>
+<div id="active_filters" class="active-filters"></div>
 		</div>
-		<div id="map"></div>
-	</div>
-	
-	<div id="point_info_panel" class="right_panel hidden">
-		<button onclick="setPointInfoPanelVisible(false)" style="position:sticky; top:0; right: 0; width:2em;height:2m;">X</button>
-		<div style="margin: 1em;">
-			<h1 id="client_name">Наименование заказчика</h1>
-			<p class="small_text" id:"partner_name">Партнёр: <span id="partner_name">имя партнёра</span></p>
-			<h2>
-				Продукты:
-			</h2>
-			<p>
-				<b>NettleBox:</b> <span id="nbox_count"></span>
-			</p>
-			<p>
-				<b>NettleDesk:</b> <span id="ndesk_count"></span>
-			</p>
-			<p>
-				<b>Контент:</b> 
-			</p>
-			<p id="content_list"></p>
-			<p>
-				<b>Использование:</b> <span id="usage_info"></span>
-			</p>
-			<p>
-				<b>Ссылки:</b>
-				<p id="info_links">
+    <div id="manager_bar" class="manager-bar" hidden>
+      <button id="add_point_btn" type="button" class="manager-btn manager-btn--primary">
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+        <span data-i18n="addPoint">Добавить точку</span>
+      </button>
+      <button id="export_csv_btn" type="button" class="manager-btn">
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
+        <span data-i18n="exportCsv">Экспорт CSV</span>
+        <span id="local_edits_badge" class="filter-badge" hidden>0</span>
+      </button>
+      <button id="reset_edits_btn" type="button" class="manager-btn manager-btn--ghost" data-i18n="resetLocalEdits" hidden>Сбросить правки</button>
+    </div><div class="results-panel">
+      <button id="toggle_results" type="button" class="results-heading" aria-expanded="false" aria-controls="project_list">
+        <span data-i18n="projectIndex">Каталог проектов</span><span id="result_count">0</span>
+      </button>
+      <div id="project_list" hidden></div>
+    </div></aside>
+    <button id="fit_results" class="fit-results">
+      <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/><circle cx="12" cy="12" r="2"/></svg>
+      <span data-i18n="showOnMap">Показать все на карте</span>
+    </button>
 
-				</p> 
-			</p>
+    <section id="hero_overlay" class="hero-overlay" aria-label="Сводка Nettle" hidden>
+      <canvas id="hero_shader" class="hero-shader-canvas" aria-hidden="true"></canvas>
+      <div class="hero-top">
+        <span class="hero-eyebrow" data-i18n="heroEyebrow">ГЕОГРАФИЯ ВНЕДРЕНИЙ NETTLE</span>
+        <button id="dismiss_hero" type="button" class="hero-dismiss" data-i18n-label="dismissHero" aria-label="Скрыть сводку"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17"/></svg></button>
+      </div>
+      <div class="hero-kpis">
+        <div class="hero-kpi"><strong id="kpi_projects">0</strong><span data-i18n="heroProjects">Проектов</span></div>
+        <div class="hero-kpi"><strong id="kpi_cities">0</strong><span data-i18n="heroCities">Городов</span></div>
+        <div class="hero-kpi"><strong id="kpi_systems">0</strong><span data-i18n="heroSystems">Систем Nettle</span></div>
+      </div>
+    </section>
+
+    <div id="tour_hud" class="tour-hud" role="region" aria-label="Управление туром" hidden>
+      <canvas id="tour_shader" class="tour-shader-canvas" aria-hidden="true"></canvas>
+      <div class="tour-progress"><div id="tour_progress_fill" class="tour-progress-fill"></div></div>
+      <div class="tour-hud-row">
+        <div class="tour-info">
+          <span class="tour-eyebrow" data-i18n="tourEyebrow">КИНЕМАТОГРАФИЧНЫЙ ТУР</span>
+          <strong id="tour_step_label"></strong>
+        </div>
+        <span id="tour_counter" class="tour-counter">1 / 12</span>
+        <div class="tour-controls">
+          <button id="tour_prev" type="button" data-i18n-label="previousProject" aria-label="Предыдущий проект">‹</button>
+          <button id="tour_pause" type="button" data-i18n-label="pauseTour" aria-label="Пауза">⏸</button>
+          <button id="tour_next" type="button" data-i18n-label="nextProject" aria-label="Следующий проект">›</button>
+          <button id="tour_stop" type="button" class="tour-stop-btn" data-i18n-label="stopTour" aria-label="Остановить тур"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17"/></svg></button>
+        </div>
+      </div>
+    </div>
+
+    <div id="pick_banner" class="pick-banner" role="status" hidden>
+      <span data-i18n="pickBanner">Кликните на карте, чтобы выбрать координаты</span>
+      <button id="cancel_pick_btn" type="button" data-i18n="cancelPick">Отмена</button>
+    </div>
+
+    <div id="map_legend" class="map-legend" role="group">
+  <button type="button" class="legend-item" data-product="nd" aria-pressed="true"><i class="dot nd"></i><span>NettleDesk</span><strong class="legend-count" data-product-count="nd">0</strong></button>
+  <button type="button" class="legend-item" data-product="nb" aria-pressed="true"><i class="dot nb"></i><span>NettleBox</span><strong class="legend-count" data-product-count="nb">0</strong></button>
+</div>
+	</div>
+
+	<aside id="point_info_panel" class="right_panel hidden" aria-labelledby="project_panel_title">
+		<div class="detail-toolbar">
+			<button id="back_to_group" type="button" class="detail-back" hidden>← <span data-i18n="backToGroup">К списку</span></button>
+			<div class="detail-navigation" id="project_navigation" hidden>
+				<button id="previous_project" type="button" data-i18n-label="previousProject" aria-label="Предыдущий проект">‹</button>
+				<span id="project_position"></span>
+				<button id="next_project" type="button" data-i18n-label="nextProject" aria-label="Следующий проект">›</button>
+			</div>
+			<div id="manager_card_actions" class="manager-card-actions" hidden>
+				<button id="edit_project" type="button" class="manager-icon-btn" data-i18n-label="editPoint" aria-label="Редактировать"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 20h9M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg></button>
+				<button id="delete_project" type="button" class="manager-icon-btn manager-icon-btn--danger" data-i18n-label="deletePoint" aria-label="Удалить"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2m3 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/></svg></button>
+			</div>
+			<button id="close_details" type="button" data-i18n-label="close" aria-label="Закрыть карточку" class="close-details"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17"/></svg></button>
+			<div id="detail_scroll_progress" class="detail-scroll-progress" aria-hidden="true"></div>
 		</div>
-	</div>	
+		<div class="detail-body">
+			<header class="project-heading">
+				<canvas id="detail_shader" class="detail-shader-canvas" aria-hidden="true"></canvas>
+				<p id="project_context" class="project-location" hidden></p>
+				<h2 id="project_panel_title" tabindex="-1"></h2>
+				<details id="long_name" class="legal-name" hidden><summary data-i18n="fullName">Полное наименование</summary><p id="full_name"></p></details>
+				<p id="project_subtitle" class="project-location" hidden></p>
+			</header>
+			<ul id="group_projects" class="group-projects" hidden></ul>
+			<div id="project_detail" hidden>
+				<div class="project-photo-wrap" id="project_photo_wrap" hidden>
+					<div class="project-photo-stage">
+						<button type="button" id="project_photo_btn" class="project-photo-btn" data-i18n-label="openPhoto" aria-label="Открыть фото на весь экран">
+							<img id="project_photo" class="project-photo" alt="">
+							<span class="photo-zoom-hint" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg></span>
+						</button>
+						<button type="button" id="photo_prev" class="photo-nav photo-nav--prev" data-i18n-label="previousPhoto" aria-label="Предыдущее фото" hidden>‹</button>
+						<button type="button" id="photo_next" class="photo-nav photo-nav--next" data-i18n-label="nextPhoto" aria-label="Следующее фото" hidden>›</button>
+						<span id="photo_counter" class="photo-counter" hidden>1 / 1</span>
+					</div>
+					<div id="project_photo_thumbs" class="project-photo-thumbs" hidden></div>
+				</div>
+				<div class="project-panorama" id="project_panorama" data-i18n-label="panoramaLabel" aria-label="Панорама Яндекс Карт" hidden>
+					<div class="panorama-stage"></div>
+					<span class="panorama-loading" data-i18n="loadingPanorama">Загрузка панорамы…</span>
+				</div>
+				<div class="project-actions">
+					<div id="client_links" class="client-links"></div>
+					<a id="open_location" class="location-link" target="_blank" rel="noopener noreferrer" data-i18n="openLocation">Открыть в Яндекс Картах ↗</a>
+					<button type="button" id="copy_address" class="action-btn" hidden><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><span data-i18n="copyAddress">Скопировать адрес</span></button>
+					<button type="button" id="share_project" class="action-btn"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.59 13.51 6.83 3.98M15.41 6.51l-6.82 3.98"/></svg><span data-i18n="shareProject">Поделиться</span></button>
+				</div>
+				<section class="project-section" id="project_description_section" hidden>
+					<h3 data-i18n="projectDescription">О проекте</h3>
+					<p id="project_description" class="project-description"></p>
+				</section>
+				<section class="project-section" id="project_equipment_section" hidden>
+					<h3 data-i18n="products">Продукты</h3>
+					<dl id="project_equipment" class="project-facts"></dl>
+				</section>
+				<section class="project-section">
+					<h3 data-i18n="projectFacts">Сведения о поставке</h3>
+					<dl id="project_facts" class="project-facts"></dl>
+				</section>
+				<section class="project-section" id="project_materials_section" hidden>
+					<h3 data-i18n="projectMaterials">Материалы проекта</h3>
+					<div id="info_links"></div>
+				</section>
+				<section class="project-section manager-notes-section" id="manager_notes_section" hidden>
+					<div class="notes-heading">
+						<h3 data-i18n="managerNotes">Заметки менеджера</h3>
+						<span id="notes_count_badge" class="notes-count-badge" hidden>0</span>
+					</div>
+					<form id="note_form" class="note-form">
+						<textarea id="note_input" rows="2" placeholder="Добавить внутреннюю заметку по клиенту…"></textarea>
+						<button type="submit" class="note-submit-btn" data-i18n="addNote">Добавить</button>
+					</form>
+					<ul id="manager_notes_list" class="manager-notes-list"></ul>
+				</section>
+			</div>
+		</div>
+	</aside>
+
+	<dialog id="photo_lightbox" class="photo-lightbox" aria-labelledby="lightbox_caption">
+		<div class="lightbox-surface">
+			<button type="button" id="close_lightbox" class="lightbox-close" data-i18n-label="closePhoto" aria-label="Закрыть фото"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17"/></svg></button>
+			<div class="lightbox-stage">
+				<button type="button" id="lightbox_prev" class="photo-nav photo-nav--prev" data-i18n-label="previousPhoto" aria-label="Предыдущее фото" hidden>‹</button>
+				<img id="lightbox_img" class="lightbox-img" alt="">
+				<button type="button" id="lightbox_next" class="photo-nav photo-nav--next" data-i18n-label="nextPhoto" aria-label="Следующее фото" hidden>›</button>
+			</div>
+			<div class="lightbox-footer">
+				<p id="lightbox_caption" class="lightbox-caption"></p>
+				<span id="lightbox_counter" class="lightbox-counter" hidden></span>
+			</div>
+		</div>
+	</dialog>
+
+	<dialog id="point_editor_dialog" class="editor-dialog" aria-labelledby="editor_title">
+		<form id="point_editor_form" class="editor-form" method="dialog" novalidate>
+			<header class="editor-header">
+				<h2 id="editor_title" data-i18n="editorTitleAdd">Новый проект</h2>
+				<button type="button" id="close_editor" class="close-details" data-i18n-label="close" aria-label="Закрыть"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17"/></svg></button>
+			</header>
+			<div class="editor-body">
+				<p id="editor_error" class="editor-error" role="alert" hidden></p>
+				<label class="editor-field editor-field--full">
+					<span data-i18n="fieldCustomer">Название заказчика *</span>
+					<input type="text" name="customerName" required>
+				</label>
+				<label class="editor-field">
+					<span data-i18n="fieldCity">Город</span>
+					<input type="text" name="city">
+				</label>
+				<label class="editor-field">
+					<span data-i18n="fieldRegion">Область / регион</span>
+					<input type="text" name="region">
+				</label>
+				<label class="editor-field editor-field--full">
+					<span data-i18n="fieldAddress">Адрес</span>
+					<input type="text" name="address">
+				</label>
+				<div class="editor-field editor-field--full">
+					<span data-i18n="fieldCoords">Координаты (широта, долгота)</span>
+					<div class="coords-input-row">
+						<input type="text" name="coordinates" placeholder="55.7558, 37.6173">
+						<button type="button" id="pick_coords_btn" class="pick-coords-btn">
+							<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 21s-6-5.3-6-10a6 6 0 1 1 12 0c0 4.7-6 10-6 10Z"/><circle cx="12" cy="11" r="2.2"/></svg>
+							<span data-i18n="pickOnMap">Указать на карте</span>
+						</button>
+					</div>
+				</div>
+				<label class="editor-field">
+					<span>NettleBox (NB)</span>
+					<input type="number" name="nb" min="0" step="1" value="0">
+				</label>
+				<label class="editor-field">
+					<span>NettleDesk (ND)</span>
+					<input type="number" name="nd" min="0" step="1" value="0">
+				</label>
+				<label class="editor-field">
+					<span data-i18n="fieldSegment">Сегмент</span>
+					<input type="text" name="segment" list="segment_suggestions">
+					<datalist id="segment_suggestions"></datalist>
+				</label>
+				<label class="editor-field">
+					<span data-i18n="fieldPeriod">Год поставки</span>
+					<input type="text" name="deliveryPeriod" placeholder="2026">
+				</label>
+				<label class="editor-field">
+					<span data-i18n="fieldPartner">Партнёр</span>
+					<input type="text" name="partner">
+				</label>
+				<label class="editor-field">
+					<span data-i18n="fieldUsage">Использование</span>
+					<select name="usage">
+						<option value="active" data-i18n="active">Активное</option>
+						<option value="neutral" data-i18n="neutral">Нейтральное</option>
+						<option value="negative" data-i18n="negative">Негативное</option>
+						<option value="unknown" data-i18n="unknown">Не указано</option>
+					</select>
+				</label>
+				<label class="editor-field editor-field--full">
+					<span data-i18n="fieldDescription">Описание проекта</span>
+					<textarea name="description" rows="3"></textarea>
+				</label>
+				<label class="editor-field editor-field--full">
+					<span data-i18n="fieldContent">Контент</span>
+					<input type="text" name="content">
+				</label>
+				<label class="editor-field editor-field--full">
+					<span data-i18n="fieldClientLinks">Сайт клиента (URL)</span>
+					<input type="url" name="clientLinks" placeholder="https://...">
+				</label>
+				<label class="editor-field editor-field--full">
+					<span data-i18n="fieldPhotos">Фото проекта (URL, по одному на строку)</span>
+					<textarea name="photos" rows="3" placeholder="https://example.com/photo-1.jpg&#10;https://example.com/photo-2.jpg"></textarea>
+				</label>
+				<label class="editor-field editor-field--full">
+					<span data-i18n="fieldMaterials">Материалы (URL)</span>
+					<input type="text" name="links" placeholder="https://...">
+				</label>
+			</div>
+			<footer class="editor-footer">
+				<button type="button" id="cancel_editor" class="editor-btn" data-i18n="cancelEdit">Отмена</button>
+				<button type="submit" class="editor-btn editor-btn--primary" data-i18n="savePoint">Сохранить</button>
+			</footer>
+		</form>
+	</dialog>
 
 </body>
 

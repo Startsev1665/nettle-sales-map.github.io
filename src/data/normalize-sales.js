@@ -33,9 +33,11 @@ export function normalizeSales(rows) {
       return [...links];
     }
     const address = text(row['Адрес']);
+    const rawSegment = text(row['Сегмент']);
+    const segment = rawSegment.toLowerCase() === 'назначить' ? '' : rawSegment;
     const links = [...new Set([...readLinks('Фото/видео'), ...readLinks('Соцсети')])];
     const photos = readLinks('Фото проекта');
-    return { id, customerName: text(row['Полное наименование заказчика']), segment: text(row['Сегмент']),
+    return { id, customerName: text(row['Полное наименование заказчика']), segment,
       address, city: text(row['Город']), region: text(row['Область']), partner: text(row['Партнёр']),
       coordinates, coordinatesAreRelative: text(row['Координаты приблизительны']) === '1',
       products: counts, content: text(row['Контент']), description: text(row['Описание проекта']),
